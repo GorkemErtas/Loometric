@@ -24,27 +24,33 @@ ENV PYTHONPATH=/app/src \
     MKL_NUM_THREADS=1 \
     NUMEXPR_NUM_THREADS=1 \
     MALLOC_ARENA_MAX=2 \
-    PORT=8000
+    PORT=8000 \
+    LOOMETRIC_MODEL_PROFILE=serving
 WORKDIR /app
 COPY --from=dependencies /opt/python /usr/local/lib/python3.13/site-packages
 COPY src/ /app/src/
 COPY configs/ /app/configs/
-COPY data/processed/experimental_ml/v1/ /app/data/processed/experimental_ml/v1/
+COPY data/processed/experimental_ml/v1/manifest.json data/processed/experimental_ml/v1/metadata.json /app/data/processed/experimental_ml/v1/
 COPY data/processed/experimental_ml/v2/ /app/data/processed/experimental_ml/v2/
 COPY data/processed/experimental_ml/v3/ /app/data/processed/experimental_ml/v3/
 COPY --from=frontend /build/frontend/dist/ /app/frontend/dist/
 # Read-only bytecode avoids recompiling sklearn/pandas in each isolated cold worker.
 RUN python -m compileall -q /usr/local/lib/python3.13/site-packages /app/src
-# Re-read pinned buffers and execute bounded inference, including all five models.
-# Missing/tampered bundles or failed parity stop the build. Never fit/retrain.
-RUN python -m loometric.runtime.verify
+# Read-only parity for History Boost and RF Physics; metadata retains archived comparisons.
+RUN python -m loometric.runtime.verify --automatic
 USER 10001:10001
 EXPOSE 8000
 STOPSIGNAL SIGTERM
 CMD ["python", "-m", "loometric.runtime"]
 
-# Optional Linux regression target. Test dependencies and examples never enter runtime.
-FROM runtime AS regression
+# Full research image remains available locally; no historical model or evidence is deleted.
+FROM runtime AS full
+COPY data/processed/experimental_ml/v1/random_forest.joblib data/processed/experimental_ml/v1/histogram_gradient_boosting.joblib data/processed/experimental_ml/v1/grouped_mean.json /app/data/processed/experimental_ml/v1/
+ENV LOOMETRIC_MODEL_PROFILE=full
+RUN python -m loometric.runtime.verify
+
+# Optional Linux regression target. Test dependencies and examples never enter production.
+FROM full AS regression
 USER 0
 COPY requirements/test-linux.txt /test-requirements.txt
 RUN pip install --no-cache-dir --no-compile --no-deps -r /test-requirements.txt

@@ -27,6 +27,7 @@ def docker(*args: str, check: bool = True) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image", default="loometric:railway")
+    parser.add_argument("--full", action="store_true", help="Check legacy full research image")
     args = parser.parse_args()
     name = "loometric-smoke-" + uuid4().hex[:12]
     secret = token_urlsafe(32)
@@ -40,7 +41,7 @@ def main() -> int:
             "--name",
             name,
             "--memory",
-            "3g",
+            "1g",
             "--cpus",
             "1",
             "--pids-limit",
@@ -129,21 +130,42 @@ def main() -> int:
         fixture = json.loads((ROOT / "src/loometric/runtime/prediction_parity.json").read_bytes())
         max_error = 0
         executions = []
-        for name_of_case in (
-            "sewing",
-            "missing-history",
-            "stale-history",
-            "legacy-v1",
-            "legacy-v2",
-        ):
+        cases = (
+            (
+                "sewing",
+                "missing-history",
+                "stale-history",
+                "legacy-v1",
+                "legacy-v2",
+            )
+            if args.full
+            else ("sewing", "missing-history", "stale-history", "zero-workers", "unseen-stage")
+        )
+        for name_of_case in cases:
             case = next(c for c in fixture["cases"] if c["name"] == name_of_case)
             version = case["request"]["schema_version"]
+            body = dict(case["request"])
             path = "/api/v1/predictions/synthetic" + (f"/v{version}" if version > 1 else "")
-            status, raw, _ = http(path, case["request"])
+            if not args.full:
+                body.pop("models")
+                path = "/api/v1/predictions/automatic"
+            status, raw, _ = http(path, body)
             assert status == 200, (status, raw)
             data = json.loads(raw)["data"]
             executions.append(data.pop("execution"))
-            max_error = max(max_error, assert_parity(data, case["expected"], name_of_case))
+            if args.full:
+                max_error = max(max_error, assert_parity(data, case["expected"], name_of_case))
+            else:
+                selected = data["serving"]["selected_model"]
+                assert data["serving"]["executed_models"] == [selected]
+                expected = next(r for r in case["expected"]["results"] if r["model"] == selected)
+                assert len(data["results"]) == 1 and data["differences"] == []
+                assert len(data["historical_comparisons"]["metrics"]["baseline"]) == 5
+                for field, value in expected.items():
+                    if field != "matched_metrics":
+                        max_error = max(
+                            max_error, assert_parity(data["results"][0][field], value, field)
+                        )
 
         def wrapped(field: str, file: str) -> str:
             return (
@@ -193,8 +215,9 @@ def main() -> int:
             name,
             "python",
             "-c",
-            "from pathlib import Path; p=Path('/sys/fs/cgroup/memory.peak'); "
-            "print(p.read_text().strip() if p.exists() else 'unavailable')",
+            "from pathlib import Path; paths=[Path('/sys/fs/cgroup/memory.peak'), "
+            "Path('/sys/fs/cgroup/memory/memory.max_usage_in_bytes')]; "
+            "print(next((p.read_text().strip() for p in paths if p.exists()), 'unavailable'))",
         )
         # SIGTERM while the native job is admitted: lifespan cancels/joins its process tree.
         status, raw, _ = http("/api/v1/jobs/scheduling", instance)

@@ -42,8 +42,8 @@ trusted bundle restoration first; model binaries are intentionally absent from G
 `verify` is read-only. Do not run `develop`, `evaluate`, `reproduce` or `publish`
 to start the local demo.
 
-For the complete five-model example, open **AI Predictions**, select **Compare
-all five models**, leave the thirteen planned inputs at their defaults and enter
+For the primary-model example, open **AI Predictions**, expand **Optional mature
+history**, leave the thirteen planned inputs at their defaults and enter
 the following explicitly hypothetical historical summaries:
 
 | History input | Example value |
@@ -55,14 +55,17 @@ the following explicitly hypothetical historical summaries:
 | Latest mature report age (hours) | 16 |
 
 Check **I am testing hypothetical synthetic pre-shift conditions**, then select
-**Predict**. The verified example returns five actual estimator outputs and ten
-pairwise differences. History Boost returns `0.834534223925279` with
+**Predict**. The verified example returns one History Boost output and archived
+matched metrics for all five models. History Boost returns `0.834534223925279` with
 `REVIEW_REQUIRED` because the manually entered history is not source-verified.
 These are hypothetical predictions, not observed factory outcomes. Leaving
-history missing or setting its age above 72 hours makes that model abstain.
+history missing or setting its age above 72 hours selects RF Physics instead.
+Invalid/unsupported physical conditions still abstain; corrupt artifacts fail
+closed rather than triggering a model switch. Legacy explicit model requests are
+available through the full local API/research image.
 **NO_ML_PROMOTION** remains visible throughout.
 
-The final review also exercised this flow through `npm run preview` serving the
+The earlier five-model review exercised the previous interface through `npm run preview` serving the
 compiled production assets and an owned loopback API. All five outputs matched
 the retained API fixture; the inference worker used 5.197823s and 226,971,648 peak
 committed bytes under its unchanged 10s /768 MiB limits. Both owned listeners
@@ -105,7 +108,8 @@ local journals or model binaries as static files.
 Existing frozen artifacts retain their exact Windows source environment. The
 Railway container adds a reviewed Linux x86-64/Debian 12/glibc 2.36 compatibility
 envelope with the same Python/library versions and original pinned model bytes.
-The build verifies all five models and Windows/Linux response parity. Other
+The production build verifies automatic primary/fallback parity; the `full` and
+`regression` targets additionally verify all five models. Other
 environments still fail closed; no refitting or rewritten metadata is used.
 See [ADR 0030](decisions/0030-single-service-railway-demo.md) for the trust boundary.
 

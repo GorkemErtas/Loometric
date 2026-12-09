@@ -7,6 +7,7 @@ import { chromium, expect } from "@playwright/test";
 // Local Docker only. This loopback proxy simulates Railway's TLS termination/Host
 // on an HTTP loopback browser origin; it is test infrastructure, never shipped.
 const name = `loometric-browser-${randomUUID().slice(0, 12)}`;
+const image = process.argv[2] ?? "loometric:railway";
 function docker(...args) {
   const result = spawnSync("docker", args, { encoding: "utf8", windowsHide: true });
   if (result.status !== 0) throw new Error(result.stderr || "Local Docker command failed");
@@ -21,7 +22,7 @@ try {
     "--name",
     name,
     "--memory",
-    "3g",
+    "1g",
     "--cpus",
     "1",
     "--read-only",
@@ -37,7 +38,7 @@ try {
     "PORT=8123",
     "-e",
     "LOOMETRIC_PUBLIC_ORIGIN=https://demo.example",
-    "loometric:railway",
+    image,
   );
   let port;
   for (let attempt = 0; ; attempt++) {
@@ -114,7 +115,8 @@ try {
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "English" }).click();
   await expect(page.getByText("Local API response loaded", { exact: true })).toBeVisible();
-  await page.getByLabel("Model", { exact: true }).selectOption("all");
+  await expect(page.getByLabel("Model", { exact: true })).toHaveCount(0);
+  await page.locator("summary").filter({ hasText: "Optional mature history" }).click();
   for (const [label, value] of [
     ["Mature history count", "7"],
     ["Uncensored history count", "4"],
@@ -124,22 +126,31 @@ try {
   ])
     await page.getByLabel(label, { exact: true }).fill(value);
   await page.getByLabel("I am testing hypothetical synthetic pre-shift conditions.").check();
-  const prediction = page.waitForResponse((r) =>
-    r.url().endsWith("/api/v1/predictions/synthetic/v3"),
-  );
+  const prediction = page.waitForResponse((r) => r.url().endsWith("/api/v1/predictions/automatic"));
   await page.getByRole("button", { name: "Predict", exact: true }).click();
   const response = await prediction;
   expect(response.status()).toBe(200);
   const result = (await response.json()).data;
-  expect(result.results.map((r) => r.prediction)).toEqual([
-    0.9036296370677777, 0.8945601867754494, 0.7628348220475517, 0.8919168184750277,
-    0.834534223925279,
-  ]);
-  expect(result.differences).toHaveLength(10);
+  expect(result.results.map((r) => r.prediction)).toEqual([0.834534223925279]);
+  expect(result.differences).toHaveLength(0);
+  expect(result.serving.executed_models).toEqual(["history_boost"]);
+  expect(Object.keys(result.historical_comparisons.metrics.baseline)).toHaveLength(5);
+  await expect(
+    page.getByRole("region", { name: "Matched held-out model metrics" }).getByRole("row"),
+  ).toHaveCount(11);
   expect(result.promotion_decision).toBe("NO_ML_PROMOTION");
   await expect(page.getByRole("article", { name: "History Boost result" })).toContainText(
     "0.83453",
   );
+  await page.getByLabel("Latest mature report age (hours)", { exact: true }).fill("73");
+  const fallbackResponse = page.waitForResponse((r) =>
+    r.url().endsWith("/api/v1/predictions/automatic"),
+  );
+  await page.getByRole("button", { name: "Predict", exact: true }).click();
+  const fallback = await (await fallbackResponse).json();
+  expect(fallback.data.serving.executed_models).toEqual(["rf_physics"]);
+  expect(fallback.data.results[0].prediction).toBe(0.8919168184750277);
+  await expect(page.getByRole("article", { name: "RF Physics result" })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Türkçe" }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "tr-TR");
@@ -152,8 +163,9 @@ try {
   console.log(
     JSON.stringify({
       browser: "passed",
-      models: 5,
-      differences: 10,
+      executedModels: 1,
+      historicalModels: 5,
+      differences: 0,
       turkishDefault: true,
       localeSwitch: true,
       mobile: true,

@@ -1,5 +1,6 @@
 """Versioned HTTP routes; CPU work and domain parsing belong to the bounded service."""
 
+import os
 import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -57,6 +58,16 @@ async def capabilities(request: Request, auth: AUTH) -> SuccessResponse:
             },
             "limits": request.app.state.settings.limits.model_dump(),
             "experimental_predictions": {
+                "runtime_profile": os.environ.get("LOOMETRIC_MODEL_PROFILE", "full"),
+                "live_models": ["history_boost", "rf_physics"]
+                if os.environ.get("LOOMETRIC_MODEL_PROFILE") == "serving"
+                else [
+                    "history_boost",
+                    "rf_physics",
+                    "random_forest",
+                    "histogram_gradient_boosting",
+                    "grouped_mean",
+                ],
                 "automatic": {
                     "endpoint": "/api/v1/predictions/automatic",
                     "primary": "history_boost",

@@ -27,8 +27,8 @@ frontend/playwright-report
 !data/processed/
 !data/processed/experimental_ml/
 !data/processed/experimental_ml/v1/
-!data/processed/experimental_ml/v1/*.json
-!data/processed/experimental_ml/v1/*.joblib
+!data/processed/experimental_ml/v1/manifest.json
+!data/processed/experimental_ml/v1/metadata.json
 !data/processed/experimental_ml/v2/
 !data/processed/experimental_ml/v2/*.json
 !data/processed/experimental_ml/v2/*.joblib

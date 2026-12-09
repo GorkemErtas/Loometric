@@ -10,7 +10,9 @@ scenarios, compare schedules and explore experimental pre-shift forecasts.
 - Create or import synthetic orders, resources, shifts and calendars.
 - Calculate capacity, generate schedules and inspect independently verified Gantt results.
 - Compare what-if scenarios and run bounded optimization jobs with cancellation.
-- Compare History Boost, RF Physics, Random Forest, histogram boosting and Grouped Mean predictions.
+- Forecast with experimental History Boost when mature history is available, with
+  RF Physics as the missing/stale-history fallback. Inspect archived comparisons
+  for all five existing models without executing the others.
 - Validate garment productivity CSVs and reproduce documented offline ML experiments.
 - Use the complete Turkish interface by default, or select **EN** in the header.
   Language switching works on desktop and mobile and preserves the current workspace.
@@ -50,29 +52,37 @@ $env:LOOMETRIC_API_TOKEN = & .\.venv\Scripts\python.exe -c "import secrets; prin
 In the dashboard, select **Configure API**, use **http://127.0.0.1:8000** and enter
 that terminal session's Bearer token. API documentation: **http://127.0.0.1:8000/api/v1/docs**.
 
-**AI Predictions** defaults to RF Physics and requires trusted local v1/v2 model
-artifacts, which are not included in Git. Prepare them separately using the
+**AI Predictions** automatically selects History Boost with valid mature historical
+context, or RF Physics when that context is missing/stale. It requires the trusted
+v1 metadata and v2/v3 bundles, which are not included in Git. Restore them separately using the
 [reproducible artifact setup](docs/architecture/experimental-ml-inference.md#reproducible-v2-artifact-preparation)
 before requesting predictions; the rest of the app can run without them.
 Models are never trained automatically during inference.
 
-The optional fifth model, **History Boost**, additionally requires the trusted
-v3 bundle and mature past-shift context. Follow its
+**History Boost** requires the trusted v3 bundle and mature past-shift context. Follow its
 [artifact preparation and verification](docs/architecture/mature-history-experimental-inference.md#reproducible-artifact-preparation).
-Choose **Compare all five models**, enter your hypothetical historical summaries
-and inspect matched baseline/disruption evidence. Missing or stale history
-abstains; candidate point estimates require review.
+Open **Optional mature history** to enter hypothetical historical summaries.
+The UI shows one actual model result and the archived five-model baseline/disruption
+metrics. No extra models execute for those historical comparisons. Unsupported
+physical inputs still abstain, and candidate estimates require review. The other
+models, research code and historical reports remain available; the Docker `full`
+target restores all five executable artifacts for local research workflows.
 
 For a production-build portfolio demo, use `npm run build` and `npm run preview`
 in `frontend/`, alongside the same local API. The [deployment guide](docs/deployment.md)
 includes an optional exact-origin HTTPS gateway template and operating limits.
 The [Railway runbook](docs/railway-deployment.md) prepares a single Docker service
 with same-origin frontend/API access, rate-limited public synthetic demo access,
-server-only credentials and all five existing models on a pinned Linux runtime.
+server-only credentials and the two live serving models on a pinned Linux runtime.
 Model files retain their original hashes; the build verifies Windows/Linux
 prediction parity and never trains at startup. No public service was deployed.
+See the [measured serving comparison](docs/railway-serving-simplification.md) for
+before/after latency, peak memory, image size, and the 1 vCPU/1 GiB recommendation.
 
-![Turkish five-model comparison with matched held-out metrics](docs/screenshots/final-predictions-desktop.png)
+The following retained screenshots show the earlier all-model interface and its
+historical evidence. The current interface uses automatic primary/fallback selection.
+
+![Historical Turkish five-model comparison with matched held-out metrics](docs/screenshots/final-predictions-desktop.png)
 
 [Mobile candidate view](docs/screenshots/final-predictions-mobile.png) uses the same
 real local API response and explicitly hypothetical inputs.

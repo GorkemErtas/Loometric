@@ -84,6 +84,41 @@ def test_inventory_module_does_not_import_ml():
     assert "import sklearn" not in Path(source).read_text(encoding="utf-8")
 
 
+def test_serving_projection_preserves_required_hashes_without_legacy_binaries(
+    tmp_path, monkeypatch
+):
+    names = [
+        "v1/manifest.json",
+        "v1/metadata.json",
+        "v1/random_forest.joblib",
+        "v1/histogram_gradient_boosting.joblib",
+        "v1/grouped_mean.json",
+        "v2/model.joblib",
+        "v3/model.joblib",
+    ]
+    inventory = {
+        f"data/processed/experimental_ml/{name}": hashlib.sha256(b"verified").hexdigest()
+        for name in names
+    }
+    monkeypatch.setattr(c, "policy", lambda: {"files": inventory})
+    for name in inventory:
+        if name.endswith(
+            ("random_forest.joblib", "histogram_gradient_boosting.joblib", "grouped_mean.json")
+        ):
+            continue
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"verified")
+    c.verify_inventory(tmp_path, profile="serving")
+    with pytest.raises(ValueError):
+        c.verify_inventory(tmp_path, profile="full")
+    with pytest.raises(ValueError):
+        c.verify_inventory(tmp_path, profile="unknown")
+    (tmp_path / "data/processed/experimental_ml/v1/metadata.json").write_bytes(b"tampered")
+    with pytest.raises(ValueError):
+        c.verify_inventory(tmp_path, profile="serving")
+
+
 def test_parity_compares_statuses_abstentions_and_full_structure():
     report = {"results": [{"prediction": 0.5, "support": "REVIEW", "other": None}], "flag": False}
     close = copy.deepcopy(report)

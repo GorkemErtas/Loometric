@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import platform
 from importlib.resources import files
 from pathlib import Path
@@ -43,10 +44,19 @@ def compatible_environment(source: dict, current: dict, manifest_sha256: str) ->
         return False
 
 
-def verify_inventory(root: Path) -> None:
+def verify_inventory(root: Path, *, profile: str | None = None) -> None:
     """Cheap startup readiness check: closed file sets and digests, no ML imports or pickle."""
     approved = policy()
     inventory = approved["files"]
+    profile = profile or os.environ.get("LOOMETRIC_MODEL_PROFILE", "full")
+    if profile not in ("full", "serving"):
+        raise ValueError("REVIEWED_MODEL_PROFILE_REQUIRED")
+    if profile == "serving":
+        inventory = {
+            name: digest
+            for name, digest in inventory.items()
+            if "/v1/" not in name or name.endswith(("/manifest.json", "/metadata.json"))
+        }
     for version in ("v1", "v2", "v3"):
         directory = root / "data/processed/experimental_ml" / version
         expected = {Path(name).name for name in inventory if f"/{version}/" in name}

@@ -331,7 +331,9 @@ def test_media_and_http_errors_are_uniform(http):
 
 def test_openapi_documents_authentication_envelopes_and_errors(http):
     spec = http("GET", "/api/v1/openapi.json", authorized=False).json()
-    assert len(spec["paths"]) == 14
+    assert len(spec["paths"]) == 15
+    automatic = spec["paths"]["/api/v1/predictions/automatic"]["post"]
+    assert automatic["security"] == [{"LocalBearer": []}]
     for suffix, version, count in (("", 1, 3), ("/v2", 2, 4), ("/v3", 3, 5)):
         operation = spec["paths"][f"/api/v1/predictions/synthetic{suffix}"]["post"]
         schema = operation["requestBody"]["content"]["application/json"]["schema"]

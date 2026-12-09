@@ -19,7 +19,7 @@ export default defineRailway(() => {
       restartPolicyMaxRetries: 3,
       sleepApplication: true,
       drainingSeconds: 30,
-      limitOverride: { containers: { cpu: 1, memoryBytes: 3 * 1024 ** 3 } },
+      limitOverride: { containers: { cpu: 1, memoryBytes: 1024 ** 3 } },
     },
   });
   return project("Loometric", { resources: [web] });
