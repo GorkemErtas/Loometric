@@ -1,4 +1,10 @@
-import { modelLabels, type PredictionReport, type PredictionResult } from "../domain/predictions";
+import {
+  emptyHistory,
+  type MatureHistory,
+  modelLabels,
+  type PredictionReport,
+  type PredictionResult,
+} from "../domain/predictions";
 import { useI18n } from "../i18n/I18n";
 import { Badge, Panel, TableScroll } from "./ui";
 
@@ -133,11 +139,19 @@ export function PredictionResults({ report }: { report: PredictionReport }) {
   const { t, backendText, codeLabel, dateLabel, number, percent, ratio } = useI18n();
 
   const forest = report.results.find((r) => r.model === "random_forest");
+  const comparisons = report.historicalComparisons ?? report.results;
   return (
     <div className="prediction-results" aria-live="polite">
-      {report.historyTrainingRows !== null && (
+      {report.serving && (
+        <p className="notice">
+          {report.serving.model === "history_boost"
+            ? t("History Boost selected: mature history is available.")
+            : t("RF Physics fallback selected: mature history is missing or older than 72 hours.")}
+        </p>
+      )}
+      {(report.historicalComparisons !== null || report.historyTrainingRows !== null) && (
         <Panel
-          title={t("Matched fresh-world evidence · EXP-010")}
+          title={t("Historical model comparisons · EXP-010")}
           description={t(
             "All five models scored the same held-out observations. Metrics are equal-world macro averages; max error is the actual condition-wide maximum.",
           )}
@@ -145,7 +159,7 @@ export function PredictionResults({ report }: { report: PredictionReport }) {
           <p>
             {t(
               "Four new simulated worlds, {p0} residual training rows, one fit and no parameter search. History Boost uses additional mature reports; this comparison does not isolate algorithm quality. Published holdout outcomes are now inspected.",
-              { p0: number(report.historyTrainingRows) },
+              { p0: number(report.historyTrainingRows ?? 5700) },
             )}
           </p>
           <TableScroll label={t("Matched held-out model metrics")}>
@@ -163,7 +177,7 @@ export function PredictionResults({ report }: { report: PredictionReport }) {
                 </tr>
               </thead>
               <tbody>
-                {report.results.flatMap((result) =>
+                {comparisons.flatMap((result) =>
                   result.matchedMetrics
                     ? (["baseline", "disruption"] as const).map((condition) => {
                         const m = result.matchedMetrics?.[condition];
@@ -186,6 +200,11 @@ export function PredictionResults({ report }: { report: PredictionReport }) {
               </tbody>
             </table>
           </TableScroll>
+          <p>
+            {t(
+              "Archived benchmark metrics, not predictions for these inputs. Other models were not executed for this comparison.",
+            )}
+          </p>
           <p>
             {t(
               "Known limits: the candidate's actual worst baseline error increased 9.11% versus RF Physics. Missing-history control was worse under disruption; first unannounced shocks remain uncertain. NO_ML_PROMOTION applies to every model.",
@@ -313,6 +332,21 @@ export function ScenarioResults({
         (key) => before.inputs[key] !== after.inputs[key],
       )
     : [];
+  const historyLabels = {
+    recent_attainment_mean: "Recent uncensored attainment mean",
+    recent_attainment_std: "Recent uncensored attainment standard deviation",
+    history_count: "Mature history count",
+    uncensored_history_count: "Uncensored history count",
+    history_age_hours: "Latest mature report age (hours)",
+  } as const;
+  const changedHistory =
+    after?.history && before.history
+      ? (Object.keys(emptyHistory) as (keyof MatureHistory)[]).filter(
+          (key) => before.history?.[key] !== after.history?.[key],
+        )
+      : [];
+  const commonModels =
+    after?.results.filter((r) => before.results.some((b) => b.model === r.model)) ?? [];
   return (
     <Panel
       title={t("Hypothetical scenario comparison")}
@@ -326,7 +360,7 @@ export function ScenarioResults({
             "Before: saved in this tab from a real API response. Modify one or more inputs, then predict again.",
           )}
         </p>
-        {after && changed.length === 0 && (
+        {after && changed.length === 0 && changedHistory.length === 0 && (
           <p>{t("No input differences between these requests.")}</p>
         )}
       </div>
@@ -357,42 +391,65 @@ export function ScenarioResults({
                     </td>
                   </tr>
                 ))}
+                {changedHistory.map((key) => (
+                  <tr key={key}>
+                    <td>{t(historyLabels[key])}</td>
+                    <td>
+                      {before.history?.[key] == null
+                        ? t("Not reported")
+                        : number(before.history[key])}
+                    </td>
+                    <td>
+                      {after.history?.[key] == null
+                        ? t("Not reported")
+                        : number(after.history[key])}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </TableScroll>
-          <TableScroll label={t("Before and after model predictions")}>
-            <table>
-              <thead>
-                <tr>
-                  <th>{t("Model")}</th>
-                  <th>{t("Before")}</th>
-                  <th>{t("After")}</th>
-                  <th>{t("After minus before")}</th>
-                  <th>{t("After support")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {before.results.map((a) => {
-                  const b = after.results.find((r) => r.model === a.model);
-                  return b ? (
-                    <tr key={a.model}>
-                      <td>{modelLabels[a.model]}</td>
-                      <td>{ratio(a.prediction)}</td>
-                      <td>{ratio(b.prediction)}</td>
-                      <td>
-                        {ratio(
-                          a.prediction === null || b.prediction === null
-                            ? null
-                            : b.prediction - a.prediction,
-                        )}
-                      </td>
-                      <td>{codeLabel(b.support)}</td>
-                    </tr>
-                  ) : null;
-                })}
-              </tbody>
-            </table>
-          </TableScroll>
+          {commonModels.length === 0 ? (
+            <p className="notice">
+              {t(
+                "The selected model changed with historical context. Predictions from different models are not subtracted.",
+              )}
+            </p>
+          ) : (
+            <TableScroll label={t("Before and after model predictions")}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>{t("Model")}</th>
+                    <th>{t("Before")}</th>
+                    <th>{t("After")}</th>
+                    <th>{t("After minus before")}</th>
+                    <th>{t("After support")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {before.results.map((a) => {
+                    const b = after.results.find((r) => r.model === a.model);
+                    return b ? (
+                      <tr key={a.model}>
+                        <td>{modelLabels[a.model]}</td>
+                        <td>{ratio(a.prediction)}</td>
+                        <td>{ratio(b.prediction)}</td>
+                        <td>
+                          {ratio(
+                            a.prediction === null || b.prediction === null
+                              ? null
+                              : b.prediction - a.prediction,
+                          )}
+                        </td>
+                        <td>{codeLabel(b.support)}</td>
+                      </tr>
+                    ) : null;
+                  })}
+                </tbody>
+              </table>
+            </TableScroll>
+          )}
           <p className="prediction-scenario-summary">
             {t(
               "Only models present in both requests are compared. No schedule or capacity profile is changed.",

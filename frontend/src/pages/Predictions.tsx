@@ -8,11 +8,7 @@ import {
   historyIssues,
   initialInputs,
   inputIssues,
-  legacyModelNames,
   type MatureHistory,
-  type ModelName,
-  modelLabels,
-  modelNames,
   type PredictionInputs,
   type PredictionReport,
 } from "../domain/predictions";
@@ -24,7 +20,6 @@ export function Predictions() {
 
   const { api, sessionId, rejectSession } = useWorkspace();
   const [inputs, setInputs] = useState<PredictionInputs>({ ...initialInputs });
-  const [selection, setSelection] = useState<ModelName | "all" | "legacy">("rf_physics");
   const [history, setHistory] = useState<MatureHistory>({ ...emptyHistory });
   const [declared, setDeclared] = useState(false);
   const [report, setReport] = useState<PredictionReport | null>(null);
@@ -62,8 +57,7 @@ export function Predictions() {
     invalidate();
     setInputs((current) => ({ ...current, [key]: value }));
   }
-  const usesHistory = selection === "all" || selection === "history_boost";
-  const issues = [...inputIssues(inputs), ...(usesHistory ? historyIssues(history) : [])];
+  const issues = [...inputIssues(inputs), ...historyIssues(history)];
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!api || !declared || issues.length || loading) return;
@@ -73,16 +67,7 @@ export function Predictions() {
     pending.current = controller;
     setLoading(true);
     try {
-      const response = await api.predictSynthetic(
-        { ...inputs },
-        selection === "all"
-          ? [...modelNames]
-          : selection === "legacy"
-            ? [...legacyModelNames]
-            : [selection],
-        controller.signal,
-        history,
-      );
+      const response = await api.predictAutomatic({ ...inputs }, controller.signal, history);
       if (current !== revision.current || controller.signal.aborted) return;
       setReport(response.data);
       setRequestId(response.requestId);
@@ -116,23 +101,13 @@ export function Predictions() {
           <span>{t("Human review required")}</span>
         </div>
       </div>
-      <div className="prediction-caution">
-        <strong>{t("Known subgroup failures remain visible.")}</strong>{" "}
-        {t(
-          "Forest12 packing MAE regressed 51.84% in development seed 19 (36 rows). Hist31 failed stage and worst-error gates. Lower aggregate MAE does not establish superiority in every stage.",
-        )}
-      </div>
-      <div className="prediction-caution">
-        <strong>{t("RF Physics · EXP-008.")}</strong>{" "}
-        {t(
-          "Retained benchmark MAE improved by 24.05% compared with Forest12. Stage-specific and worst-error regressions remain unresolved. EXP-009 prospective validation failed the complete replication criteria.",
-        )}
-      </div>
-      <div className="prediction-caution">
-        <strong>{t("History Boost · EXP-010.")}</strong>{" "}
-        {t(
-          "One fixed residual fit passed fresh held-out demonstration guards using mature past-shift context. Missing or stale history abstains. Baseline worst error still increased 9.11%; first unannounced shocks remain uncertain.",
-        )}
+      <div className="notice">
+        <strong>{t("History Boost primary · RF Physics fallback")}</strong>
+        <p>
+          {t(
+            "Valid mature history uses History Boost. Missing or stale history uses RF Physics. Only the selected model runs; artifact errors never trigger a fallback.",
+          )}
+        </p>
       </div>
       {!api && (
         <div className="notice" role="status">
@@ -154,39 +129,6 @@ export function Predictions() {
         )}
       >
         <form {...formValidation} onSubmit={submit} className="prediction-form">
-          <div className="prediction-form-toolbar">
-            <label>
-              {t("Model")}
-              <select
-                aria-label={t("Model")}
-                value={selection}
-                onChange={(event) => {
-                  invalidate();
-                  setSelection(event.target.value as ModelName | "all" | "legacy");
-                }}
-              >
-                {modelNames.map((name) => (
-                  <option key={name} value={name}>
-                    {modelLabels[name]} ·{" "}
-                    {name === "history_boost"
-                      ? t("MATURE HISTORY REQUIRED")
-                      : name === "rf_physics"
-                        ? t("RESEARCH CANDIDATE")
-                        : name === "grouped_mean"
-                          ? t("comparison baseline")
-                          : t("EXPERIMENTAL")}
-                  </option>
-                ))}
-                <option value="legacy">{t("Compare all four original models")}</option>
-                <option value="all">{t("Compare all five models")}</option>
-              </select>
-            </label>
-            <p>
-              {t(
-                "Default: RF Physics, an experimental research candidate with lower retained benchmark MAE. No operational promotion or factory validation is implied.",
-              )}
-            </p>
-          </div>
           <fieldset>
             <legend>{t("Production context")}</legend>
             <div className="prediction-fields">
@@ -239,12 +181,13 @@ export function Predictions() {
               </label>
             </div>
           </fieldset>
-          {usesHistory && (
+          <details>
+            <summary>{t("Optional mature history")}</summary>
             <fieldset>
-              <legend>{t("Mature historical context · optional fifth model")}</legend>
+              <legend>{t("Mature historical context")}</legend>
               <p>
                 {t(
-                  "Use only the last seven same-crew and same-line reports available before the 30-minute pre-shift cutoff. Mean/std exclude past shifts whose output was limited by offered work. Leave missing history empty; History Boost will abstain. These editable values are hypothetical, not imported factory measurements.",
+                  "Use only the last seven same-crew and same-line reports available before the 30-minute pre-shift cutoff. Mean/std exclude work-limited past shifts. Leave missing history empty to use RF Physics. These values are hypothetical, not imported factory measurements.",
                 )}
               </p>
               <div className="prediction-fields">
@@ -273,7 +216,6 @@ export function Predictions() {
                       step={step}
                       onChange={(event) => {
                         invalidate();
-                        setBefore(null);
                         const value = event.target.value;
                         setHistory((current) => ({
                           ...current,
@@ -290,7 +232,7 @@ export function Predictions() {
                 )}
               </p>
             </fieldset>
-          )}
+          </details>
           <fieldset>
             <legend>{t("Planned crew, time and demand")}</legend>
             <div className="prediction-fields">

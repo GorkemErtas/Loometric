@@ -429,6 +429,26 @@ function readResult(value: unknown) {
     importance,
   };
 }
+function readArchivedMetrics(value: unknown) {
+  const raw = object(value);
+  const read = (condition: "baseline" | "disruption") => {
+    const m = object(raw[condition]);
+    if (
+      metrics(m).samples !== 1426 ||
+      finite(m.p95_absolute_error) < 0 ||
+      finite(m.actual_worst_absolute_error) < finite(m.p95_absolute_error)
+    )
+      throw new ContractError();
+    return {
+      ...metrics(m),
+      bias: finite(m.bias),
+      p95: finite(m.p95_absolute_error),
+      worst: finite(m.actual_worst_absolute_error),
+    };
+  };
+  return { baseline: read("baseline"), disruption: read("disruption") };
+}
+
 export function predictionReport(value: unknown) {
   const raw = object(value);
   const schemaVersion = finite(raw.schema_version);
@@ -535,11 +555,66 @@ export function predictionReport(value: unknown) {
     throw new ContractError();
 
   const execution = object(raw.execution);
+  let historicalComparisons = null;
+  if (raw.historical_comparisons !== undefined) {
+    const archive = object(raw.historical_comparisons);
+    if (
+      schemaVersion !== 3 ||
+      archive.experiment_id !== "EXP-010" ||
+      archive.manifest_sha256 !== historyManifest ||
+      archive.fresh_validation !== false ||
+      finite(archive.training_rows) !== 5700
+    )
+      throw new ContractError();
+    const table = object(archive.metrics);
+    const baseline = object(table.baseline),
+      disruption = object(table.disruption);
+    if (
+      [baseline, disruption].some(
+        (c) => Object.keys(c).sort().join() !== [...modelNames].sort().join(),
+      )
+    )
+      throw new ContractError();
+    historicalComparisons = modelNames.map((model) => ({
+      model,
+      matchedMetrics: readArchivedMetrics({
+        baseline: baseline[model],
+        disruption: disruption[model],
+      }),
+    }));
+  }
+  let serving = null;
+  if (raw.serving !== undefined) {
+    const policy = object(raw.serving);
+    const expected =
+      history &&
+      history.uncensored_history_count >= 2 &&
+      history.history_age_hours !== null &&
+      history.history_age_hours <= 72
+        ? "history_boost"
+        : "rf_physics";
+    const reason =
+      expected === "history_boost" ? "MATURE_HISTORY_AVAILABLE" : "MATURE_HISTORY_UNAVAILABLE";
+    if (
+      schemaVersion !== 3 ||
+      policy.policy !== "history-first-rf-fallback-v1" ||
+      policy.selected_model !== expected ||
+      policy.reason !== reason ||
+      results.length !== 1 ||
+      results[0]?.model !== expected ||
+      texts(policy.executed_models).join() !== expected ||
+      historicalComparisons === null
+    )
+      throw new ContractError();
+    serving = { model: expected, reason };
+  }
   return {
     schemaVersion,
     researchManifest,
     historyTrainingRows,
     history,
+    historicalComparisons,
+    serving,
     inputs: readInputs(raw.inputs),
     inputFingerprint: fingerprint(raw.input_fingerprint),
     results,

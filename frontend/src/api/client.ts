@@ -332,6 +332,34 @@ export class ApiClient {
 
     return result;
   }
+  async predictAutomatic(
+    inputs: PredictionInputs,
+    signal?: AbortSignal,
+    history: MatureHistory = emptyHistory,
+  ) {
+    const result = await this.request(
+      "/predictions/automatic",
+      predictionReport,
+      {
+        schema_version: 3,
+        synthetic: true,
+        prediction_context: "HYPOTHETICAL_PRE_SHIFT",
+        inputs,
+        history,
+      },
+      signal,
+    );
+    if (
+      !result.data.serving ||
+      !sameInputs(inputs, result.data.inputs) ||
+      !result.data.history ||
+      (Object.keys(emptyHistory) as (keyof MatureHistory)[]).some(
+        (key) => result.data.history?.[key] !== history[key],
+      )
+    )
+      throw new ApiError("contract");
+    return result;
+  }
   async capacity(planning: Planning) {
     const response = await this.request("/planning/capacity", capacityReport, {
       scenario: planning.raw,

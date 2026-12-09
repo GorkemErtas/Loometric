@@ -318,6 +318,23 @@ export const messages = {
   Workspace: "Çalışma alanı",
   "Configure API": "API ayarları",
   "Connect to portfolio demo": "Portföy demosuna bağlan",
+  "History Boost primary · RF Physics fallback":
+    "Öncelikli model History Boost · Yedek model RF Physics",
+  "Valid mature history uses History Boost. Missing or stale history uses RF Physics. Only the selected model runs; artifact errors never trigger a fallback.":
+    "Geçerli olgun geçmişte History Boost, eksik veya eski geçmişte RF Physics kullanılır. Yalnızca seçilen model çalışır; artifact hatasında yedek modele geçilmez.",
+  "Optional mature history": "İsteğe bağlı olgun geçmiş",
+  "Mature historical context": "Olgun geçmiş bağlamı",
+  "Use only the last seven same-crew and same-line reports available before the 30-minute pre-shift cutoff. Mean/std exclude work-limited past shifts. Leave missing history empty to use RF Physics. These values are hypothetical, not imported factory measurements.":
+    "Vardiyadan 30 dakika önceki kesimde mevcut olan, aynı ekip ve hatta ait son yedi raporu kullanın. Ortalama ve standart sapmaya iş miktarıyla sınırlanmış geçmiş vardiyalar dahil edilmez. RF Physics kullanmak için eksik geçmişi boş bırakın. Bu değerler varsayımsaldır; içe aktarılmış fabrika ölçümleri değildir.",
+  "The selected model changed with historical context. Predictions from different models are not subtracted.":
+    "Geçmiş bağlamıyla birlikte seçilen model değişti. Farklı modellerin tahminleri birbirinden çıkarılmaz.",
+  "History Boost selected: mature history is available.":
+    "History Boost seçildi: olgun geçmiş mevcut.",
+  "RF Physics fallback selected: mature history is missing or older than 72 hours.":
+    "RF Physics yedek modeli seçildi: olgun geçmiş eksik veya 72 saatten eski.",
+  "Historical model comparisons · EXP-010": "Geçmiş model karşılaştırmaları · EXP-010",
+  "Archived benchmark metrics, not predictions for these inputs. Other models were not executed for this comparison.":
+    "Bunlar arşivlenmiş karşılaştırma metrikleridir; bu girdiler için üretilen tahminler değildir. Bu karşılaştırma için diğer modeller çalıştırılmamıştır.",
   "Connect to the portfolio demo to run actual models. Example inputs below are editable; no prediction is generated in preview mode.":
     "Gerçek modelleri çalıştırmak için portföy demosuna bağlanın. Aşağıdaki örnek girdiler düzenlenebilir; önizleme modunda tahmin üretilmez.",
   "Use the portfolio demo button to connect or replace the session.":

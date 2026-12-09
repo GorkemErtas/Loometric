@@ -138,7 +138,7 @@ for (const viewport of [
   });
 }
 
-test("all five real model results switch language without another request, with desktop/mobile evidence", async ({
+test("automatic result and historical comparisons switch language without another request, with desktop/mobile evidence", async ({
   page,
 }) => {
   test.setTimeout(75000);
@@ -151,7 +151,7 @@ test("all five real model results switch language without another request, with 
   });
   await page.goto("/#/predictions");
   await connectEnglish(page);
-  await page.getByLabel("Model", { exact: true }).selectOption("all");
+  await page.locator("summary").filter({ hasText: "Optional mature history" }).click();
   for (const [name, value] of [
     ["Mature history count", "7"],
     ["Uncensored history count", "4"],
@@ -165,17 +165,17 @@ test("all five real model results switch language without another request, with 
     .check();
   await page.getByRole("button", { name: "Türkçe" }).click();
   const response = page.waitForResponse(
-    (r) => r.request().method() === "POST" && r.url().endsWith("/predictions/synthetic/v3"),
+    (r) => r.request().method() === "POST" && r.url().endsWith("/predictions/automatic"),
   );
   await page.getByRole("button", { name: "Tahmin et", exact: true }).click();
   const data = (await (await response).json()).data;
   expect(data.results.map((r: { prediction: number }) => r.prediction)).toEqual([
-    0.9036296370677777, 0.8945601867754494, 0.7628348220475517, 0.8919168184750277,
     0.834534223925279,
   ]);
   expect(data.promotion_decision).toBe("NO_ML_PROMOTION");
   expect(data.capacity_application_authorized).toBe(false);
-  expect(data.differences).toHaveLength(10);
+  expect(data.differences).toHaveLength(0);
+  expect(data.serving.executed_models).toEqual(["history_boost"]);
   await expect(page.getByRole("article", { name: "History Boost sonucu" })).toContainText(
     "0,83453",
   );
@@ -183,7 +183,7 @@ test("all five real model results switch language without another request, with 
   await expect(page.locator("main")).not.toContainText("Tanınmayan durum");
   await layout(page);
   const heading = page.getByRole("heading", {
-    name: "Yeni dünyalarda eşleştirilmiş bulgular · EXP-010",
+    name: "Geçmiş model karşılaştırmaları · EXP-010",
   });
   await heading.evaluate((element) => element.scrollIntoView({ block: "start" }));
   await page.locator(".table-scroll").evaluateAll((elements) => {
@@ -203,7 +203,7 @@ test("all five real model results switch language without another request, with 
   await page.screenshot({ path: screenshot("localized-predictions-mobile-en") });
   await page.setViewportSize({ width: 1440, height: 1050 });
   await page
-    .getByRole("heading", { name: "Matched fresh-world evidence · EXP-010" })
+    .getByRole("heading", { name: "Historical model comparisons · EXP-010" })
     .evaluate((element) => element.scrollIntoView({ block: "start" }));
   await page.locator(".table-scroll").evaluateAll((elements) => {
     for (const element of elements) element.scrollLeft = 0;
@@ -214,13 +214,6 @@ test("all five real model results switch language without another request, with 
     schema_version: 3,
     synthetic: true,
     prediction_context: "HYPOTHETICAL_PRE_SHIFT",
-    models: [
-      "random_forest",
-      "histogram_gradient_boosting",
-      "grouped_mean",
-      "rf_physics",
-      "history_boost",
-    ],
     inputs: { stage: "sewing", shift_kind: "day", planned_workers: 6 },
     history: {
       history_count: 7,
@@ -233,7 +226,6 @@ test("all five real model results switch language without another request, with 
   expect(Object.keys(bodies[0] as object).sort()).toEqual([
     "history",
     "inputs",
-    "models",
     "prediction_context",
     "schema_version",
     "synthetic",

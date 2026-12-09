@@ -178,13 +178,12 @@ describe("language lifecycle", () => {
     window.history.replaceState(null, "", "/#/predictions");
     render(<App />);
     fireEvent.change(screen.getByLabelText("Planlanan işçi sayısı"), { target: { value: "9" } });
-    fireEvent.change(screen.getByLabelText("Model", { exact: true }), { target: { value: "all" } });
     fireEvent.change(screen.getByLabelText("Olgunlaşmış geçmiş rapor sayısı"), {
       target: { value: "7" },
     });
     fireEvent.click(screen.getByRole("button", { name: "English" }));
     expect(screen.getByLabelText("Planned workers")).toHaveValue(9);
-    expect(screen.getByLabelText("Model", { exact: true })).toHaveValue("all");
+    expect(screen.queryByLabelText("Model", { exact: true })).not.toBeInTheDocument();
     expect(screen.getByLabelText("Mature history count")).toHaveValue(7);
     fireEvent.click(screen.getByRole("button", { name: "Türkçe" }));
     expect(screen.getByLabelText("Planlanan işçi sayısı")).toHaveValue(9);

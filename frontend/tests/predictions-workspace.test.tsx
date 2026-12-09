@@ -3,9 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import capacity from "../fixtures/capacity-demo.report.json?raw";
 import { App } from "../src/App";
-import { initialInputs, type ModelName, type PredictionInputs } from "../src/domain/predictions";
+import {
+  initialInputs,
+  type MatureHistory,
+  type PredictionInputs,
+} from "../src/domain/predictions";
 import { languageStorageKey } from "../src/i18n/locale";
-import { capturedResponse, capturedV2Response } from "./prediction-fixtures";
+import { capturedAutomaticResponse } from "./prediction-fixtures";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const reply = (data: unknown) =>
@@ -13,7 +17,7 @@ const reply = (data: unknown) =>
 function transport(
   predict?: (
     input: PredictionInputs,
-    models: ModelName[],
+    history: MatureHistory,
     options?: RequestInit,
   ) => Promise<Response>,
 ) {
@@ -32,16 +36,13 @@ function transport(
       });
     if (path === "/planning/capacity")
       return new Response(`{"api_version":"v1","request_id":"${id}","data":${capacity}}`);
-    if (path === "/predictions/synthetic" || path === "/predictions/synthetic/v2") {
+    if (path === "/predictions/automatic") {
       const body = JSON.parse(String(options?.body));
-      const v2 = path.endsWith("/v2");
-      expect(body.schema_version).toBe(v2 ? 2 : 1);
-      expect(body.models.includes("rf_physics")).toBe(v2);
+      expect(body.schema_version).toBe(3);
+      expect(body.models).toBeUndefined();
       return predict
-        ? predict(body.inputs, body.models, options)
-        : new Response(
-            JSON.stringify((v2 ? capturedV2Response : capturedResponse)(body.inputs, body.models)),
-          );
+        ? predict(body.inputs, body.history, options)
+        : new Response(JSON.stringify(capturedAutomaticResponse(body.inputs, body.history)));
     }
     throw new Error("Unexpected endpoint in prediction test");
   });
@@ -69,39 +70,32 @@ it("requires connection and explicit declaration and has no fabricated preview p
   vi.stubGlobal("fetch", calls);
   render(<App />);
   expect(screen.getByRole("heading", { name: "AI Predictions", level: 1 })).toBeVisible();
-  expect(screen.getByLabelText("Model")).toHaveValue("rf_physics");
+  expect(screen.queryByLabelText("Model")).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Predict" })).toBeDisabled();
   expect(screen.queryByText("0.90363")).not.toBeInTheDocument();
   expect(screen.queryByText("0.89192")).not.toBeInTheDocument();
   expect(calls).not.toHaveBeenCalled();
 });
-it("renders actual response, all-model differences, failed gates and global explanation", async () => {
+it("renders one selected fallback and archived five-model metrics without live comparisons", async () => {
   const calls = transport();
   vi.stubGlobal("fetch", calls);
   render(<App />);
   const user = await connect();
-  await user.selectOptions(screen.getByLabelText("Model"), "legacy");
   await user.click(screen.getByRole("button", { name: "Predict" }));
-  expect(await screen.findByText("0.90363")).toBeVisible();
-  expect(screen.getByText("0.89456")).toBeVisible();
-  expect(screen.getByText("0.76283")).toBeVisible();
-  expect(screen.getByText("0.89192")).toBeVisible();
-  expect(screen.getAllByRole("article")).toHaveLength(4);
+  expect(await screen.findByText("0.89192")).toBeVisible();
+  expect(screen.getAllByRole("article")).toHaveLength(1);
   expect(
-    within(screen.getByRole("region", { name: "Model prediction differences" })).getAllByRole(
-      "row",
-    ),
-  ).toHaveLength(7);
-  expect(screen.getByRole("article", { name: "RF Physics result" })).toHaveTextContent(
-    "RESEARCH CANDIDATE",
-  );
-  expect(screen.getByRole("heading", { name: "Global Random Forest behavior" })).toBeVisible();
-  expect(screen.getByRole("region", { name: "Model prediction differences" })).toBeVisible();
-  expect(screen.getAllByText(/Maximum stage regression/)[0]).toHaveTextContent("51.84%");
-  expect(screen.getByText(/NO ML PROMOTION/)).toBeVisible();
+    screen
+      .getByRole("region", { name: "Matched held-out model metrics" })
+      .querySelectorAll("tbody tr"),
+  ).toHaveLength(10);
   expect(
-    calls.mock.calls.some(([url]) => /\/jobs|\/dispatch|\/scenarios\/compare/.test(String(url))),
-  ).toBe(false);
+    screen.queryByRole("region", { name: "Model prediction differences" }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByText(/Archived benchmark metrics/)).toBeVisible();
+  expect(
+    calls.mock.calls.filter(([url]) => String(url).endsWith("/predictions/automatic")),
+  ).toHaveLength(1);
   expect(localStorage.length + sessionStorage.length).toBe(1);
 });
 it("pins a scenario, shows changed inputs and compares only actual subsequent responses", async () => {
@@ -145,7 +139,7 @@ it("shows loading, aborts edited requests and ignores late responses", async () 
   });
   expect(signal?.aborted).toBe(true);
   await act(async () => {
-    resolve?.(new Response(JSON.stringify(capturedV2Response(initialInputs, ["rf_physics"]))));
+    resolve?.(new Response(JSON.stringify(capturedAutomaticResponse(initialInputs))));
   });
   expect(screen.queryByText("0.89192")).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Predict" })).toBeEnabled();
@@ -187,8 +181,8 @@ it("blocks inconsistent values and displays safe API errors without fallback", a
 it("renders review and zero-capacity abstention without an invented estimate", async () => {
   vi.stubGlobal(
     "fetch",
-    transport(async (input, models) => {
-      const r = capturedV2Response(input, models),
+    transport(async (input, history) => {
+      const r = capturedAutomaticResponse(input, history),
         result = r.data.results[0];
       if (input.planned_workers === 0) {
         result.prediction = null;
