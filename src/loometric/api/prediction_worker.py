@@ -38,7 +38,7 @@ def main() -> int:
         if version == 1:
             contract = SyntheticPredictionRequest.model_validate(parsed)
 
-            metadata, models = load_trusted(request["receipt"])
+            metadata, models = load_trusted(request["receipt"], models=tuple(contract.models))
 
             prediction = predict(
                 contract,
@@ -60,7 +60,9 @@ def main() -> int:
 
             contract = SyntheticPredictionRequestV2.model_validate(parsed)
 
-            metadata, models = load_trusted(request["receipt"])
+            metadata, models = load_trusted(
+                request["receipt"], models=tuple(m for m in contract.models if m != "rf_physics")
+            )
 
             research_model = None
 
@@ -82,7 +84,12 @@ def main() -> int:
             from loometric.final_candidate.inference import predict_v3
 
             contract = SyntheticPredictionRequestV3.model_validate(parsed)
-            metadata, models = load_trusted(request["receipt"])
+            metadata, models = load_trusted(
+                request["receipt"],
+                models=tuple(
+                    m for m in contract.models if m not in ("rf_physics", "history_boost")
+                ),
+            )
             legacy = SyntheticPredictionRequestV2.model_construct(
                 schema_version=2,
                 synthetic=True,
@@ -94,6 +101,14 @@ def main() -> int:
                 load_experimental_model(legacy)[1] if "rf_physics" in contract.models else None
             )
             prediction = predict_v3(contract, metadata, models, request["receipt"], research_model)
+        elif version == "automatic":
+            from loometric.api.automatic_prediction import (
+                AutomaticPredictionRequest,
+                predict_automatic,
+            )
+
+            contract = AutomaticPredictionRequest.model_validate(parsed)
+            prediction = predict_automatic(contract, request["receipt"])
         else:
             raise ValueError("Unsupported API version.")
 

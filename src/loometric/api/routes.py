@@ -57,6 +57,14 @@ async def capabilities(request: Request, auth: AUTH) -> SuccessResponse:
             },
             "limits": request.app.state.settings.limits.model_dump(),
             "experimental_predictions": {
+                "automatic": {
+                    "endpoint": "/api/v1/predictions/automatic",
+                    "primary": "history_boost",
+                    "fallback": "rf_physics",
+                    "policy": "history-first-rf-fallback-v1",
+                    "fallback_condition": "MATURE_HISTORY_UNAVAILABLE",
+                    "comparisons": "ARCHIVED_EXP_010_METRICS_WITHOUT_LIVE_MODEL_COMPARISON",
+                },
                 "endpoint": "/api/v1/predictions/synthetic",
                 "models": ["random_forest", "histogram_gradient_boosting", "grouped_mean"],
                 "versions": {

@@ -38,13 +38,18 @@ def _read(directory: Path, name: str, ceiling: int) -> bytes:
     return value
 
 
-def verified_bundle(directory: Path, receipt: str) -> tuple[dict, dict, dict[str, bytes]]:
+def verified_bundle(
+    directory: Path, receipt: str, *, models: tuple[str, ...] | None = None
+) -> tuple[dict, dict, dict[str, bytes]]:
     """Internal trusted configuration only; never exposed as a request parameter.
 
     Verify all bytes first. The exact checked byte buffers are subsequently loaded,
     closing the file replacement gap between digest verification and deserialization.
     """
     try:
+        selected = tuple(MODELS) if models is None else models
+        if len(set(selected)) != len(selected) or not set(selected) <= set(MODELS):
+            raise ArtifactError()
         if re.fullmatch(r"[a-f0-9]{64}", receipt) is None:
             raise ArtifactError()
         manifest_bytes = _read(directory, "manifest.json", 1024 * 1024)
@@ -66,7 +71,11 @@ def verified_bundle(directory: Path, receipt: str) -> tuple[dict, dict, dict[str
             or manifest["capacity_application_authorized"] is not False
         ):
             raise ArtifactError()
-        buffers = {name: _read(directory, name, 64 * 1024 * 1024) for name in sorted(expected)}
+        required = {
+            "metadata.json",
+            *(f"{name}.json" if name == "grouped_mean" else f"{name}.joblib" for name in selected),
+        }
+        buffers = {name: _read(directory, name, 64 * 1024 * 1024) for name in sorted(required)}
         if any(sha256(value) != manifest["files"][name] for name, value in buffers.items()):
             raise ArtifactError()
         metadata = json.loads(buffers["metadata.json"])
@@ -89,25 +98,30 @@ def verified_bundle(directory: Path, receipt: str) -> tuple[dict, dict, dict[str
         raise ArtifactError() from None
 
 
-def load_trusted(receipt: str, *, directory: Path | None = None) -> tuple[dict, dict]:
+def load_trusted(
+    receipt: str, *, directory: Path | None = None, models: tuple[str, ...] | None = None
+) -> tuple[dict, dict]:
     # Only the in-process internal test seam accepts a directory. HTTP and CLI
     # inference never accept a path; production callers use this exact v1 location.
     directory = directory or ARTIFACT_ROOT / "v1"
     if directory.resolve() != directory.absolute():
         raise ArtifactError()
-    _, metadata, buffers = verified_bundle(directory, receipt)
+    selected = tuple(MODELS) if models is None else models
+    _, metadata, buffers = verified_bundle(directory, receipt, models=selected)
     import joblib
     from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestRegressor
     from sklearn.pipeline import Pipeline
 
     from loometric.synthetic_training.models import MeanModel, model_metadata
 
-    models = {}
+    loaded = {}
     try:
         for name, estimator_type in (
             ("random_forest", RandomForestRegressor),
             ("histogram_gradient_boosting", HistGradientBoostingRegressor),
         ):
+            if name not in selected:
+                continue
             model = joblib.load(io.BytesIO(buffers[f"{name}.joblib"]))
             if (
                 not isinstance(model, Pipeline)
@@ -116,7 +130,9 @@ def load_trusted(receipt: str, *, directory: Path | None = None) -> tuple[dict, 
                 or model_metadata(model) != metadata["models"][name]["preprocessing"]
             ):
                 raise ArtifactError()
-            models[name] = model
+            loaded[name] = model
+        if "grouped_mean" not in selected:
+            return metadata, loaded
         state = json.loads(buffers["grouped_mean.json"])
         baseline = MeanModel("grouped_mean")
         if state["model"] != "grouped_mean" or state["minimum_group_support"] != 10:
@@ -130,7 +146,7 @@ def load_trusted(receipt: str, *, directory: Path | None = None) -> tuple[dict, 
         }
         if model_metadata(baseline) != metadata["models"]["grouped_mean"]["preprocessing"]:
             raise ArtifactError()
-        models["grouped_mean"] = baseline
-        return metadata, models
+        loaded["grouped_mean"] = baseline
+        return metadata, loaded
     except Exception:
         raise ArtifactError() from None

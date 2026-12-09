@@ -87,6 +87,7 @@ def assert_parity(actual: object, expected: object, path: str = "report") -> flo
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--capture-windows", action="store_true")
+    parser.add_argument("--automatic", action="store_true")
     args = parser.parse_args()
     verify_inventory(ROOT)
     fixture_path = files("loometric.runtime").joinpath("prediction_parity.json")
@@ -108,14 +109,42 @@ def main() -> int:
     if fixture["source_environment"] != policy()["source_environment"]:
         raise ValueError("PINNED_SOURCE_ENVIRONMENT_REQUIRED")
     max_error = 0.0
+    checked = 0
     for case in fixture["cases"]:
+        if args.automatic:
+            if case["request"]["schema_version"] != 3:
+                continue
+            body = {k: v for k, v in case["request"].items() if k != "models"}
+            actual = PredictionService()._execute(json.dumps(body), "automatic")
+            history = body["history"]
+            name = (
+                "history_boost"
+                if (
+                    history.get("uncensored_history_count", 0) >= 2
+                    and history.get("history_age_hours", 8760) <= 72
+                )
+                else "rf_physics"
+            )
+            assert actual["serving"]["executed_models"] == [name]
+            assert actual["differences"] == []
+            expected = next(r for r in case["expected"]["results"] if r["model"] == name)
+            selected = actual["results"][0]
+            # The automatic path also carries the full archived comparison table.
+            for field, value in expected.items():
+                if field != "matched_metrics":
+                    max_error = max(max_error, assert_parity(selected[field], value, field))
+            assert actual["promotion_decision"] == "NO_ML_PROMOTION"
+            print(json.dumps({"case": case["name"], "passed": True, "selected": name}))
+            checked += 1
+            continue
         actual, execution = inference(case["request"])
         max_error = max(max_error, assert_parity(actual, case["expected"], case["name"]))
         print(json.dumps({"case": case["name"], "passed": True, "execution": execution}))
+        checked += 1
     print(
         json.dumps(
             {
-                "parity_cases": len(fixture["cases"]),
+                "parity_cases": checked,
                 "max_absolute_error": max_error,
                 "tolerance": 1e-12,
                 "training_performed": False,

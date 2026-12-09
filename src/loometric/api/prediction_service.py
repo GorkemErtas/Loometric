@@ -33,7 +33,7 @@ class PredictionService:
     def __init__(self):
         self._admission = anyio.CapacityLimiter(1)
 
-    async def execute(self, body: str, api_version: int = 1) -> dict:
+    async def execute(self, body: str, api_version: int | str = 1) -> dict:
         try:
             self._admission.acquire_nowait()
         except anyio.WouldBlock:
@@ -45,7 +45,7 @@ class PredictionService:
         finally:
             self._admission.release()
 
-    def _execute(self, body: str, api_version: int = 1) -> dict:
+    def _execute(self, body: str, api_version: int | str = 1) -> dict:
         if len(body.encode("utf-8")) > MAX_BODY_BYTES:
             raise ApiError(413, "BODY_TOO_LARGE", "Prediction request exceeds its byte limit.")
         try:
@@ -53,7 +53,7 @@ class PredictionService:
                 {
                     "body": body,
                     "receipt": trusted_receipt(),
-                    **({"api_version": api_version} if api_version in (2, 3) else {}),
+                    **({"api_version": api_version} if api_version in (2, 3, "automatic") else {}),
                 }
             )
             payload, measurements = guarded_child(
