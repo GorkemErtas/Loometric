@@ -1,0 +1,52 @@
+{
+  "files": {
+    "data/processed/experimental_ml/v1/grouped_mean.json": "6e952eeb9335441d92ed8783258ab0070256beef7eabb217b5bc7d60597823b4",
+    "data/processed/experimental_ml/v1/histogram_gradient_boosting.joblib": "c608da41ae1ea348f02155551bbff4ed82659527d8c649002f75e63dd99d4680",
+    "data/processed/experimental_ml/v1/manifest.json": "bc5e255d8d58fc49e8b37bb44d58647c47402d4cf5f46a525ff9a1b513d28a34",
+    "data/processed/experimental_ml/v1/metadata.json": "2647561b8146d1bea27428b26e15fb55510172b1159f0c3cc11759edf7e8ed74",
+    "data/processed/experimental_ml/v1/random_forest.joblib": "790f9916209ffc1854e18b6033de9f5864c181d6593ed82768d8a3ca4b83401f",
+    "data/processed/experimental_ml/v2/manifest.json": "55b09223c57e6c52261a71bc777edddc6116b88b8ffae3f7b0f9cc9075cc51f0",
+    "data/processed/experimental_ml/v2/metadata.json": "25e365c1df75206a2934ab3ecbd487f407a7676c1ed44fc4024951f9956c1d86",
+    "data/processed/experimental_ml/v2/rf_physics.joblib": "4f64df4485927c1fdc6eb4bd4a1d65f70a0d6dd9634e002c0f17a427a8d2a30c",
+    "data/processed/experimental_ml/v3/history_boost.joblib": "320d7ea2cbc9d23f9c92953e3eb0d848bfd3b6b0e5710801016753bf54dcf2a4",
+    "data/processed/experimental_ml/v3/manifest.json": "75dee7b7cd535c3fa9ea2ea5995d2949b88c117de27c16706fc860c6068374cd",
+    "data/processed/experimental_ml/v3/metadata.json": "aa1c1d9d16c89216b5550abf89e1068a22a72d81a09ac1a9800ed74688ccc7e8"
+  },
+  "promotion_decision": "NO_ML_PROMOTION",
+  "runtime": {
+    "dependencies": {
+      "joblib": "1.6.0",
+      "numpy": "2.5.5",
+      "pandas": "3.1.1",
+      "scikit-learn": "1.9.1",
+      "scipy": "1.18.1",
+      "threadpoolctl": "3.8.0"
+    },
+    "distribution": {
+      "ID": "debian",
+      "VERSION_ID": "12"
+    },
+    "libc": [
+      "glibc",
+      "2.36"
+    ],
+    "loometric": "0.1.0",
+    "machine": "x86_64",
+    "python": "3.13.14",
+    "system": "Linux"
+  },
+  "schema_version": 1,
+  "source_environment": {
+    "dependencies": {
+      "joblib": "1.6.0",
+      "numpy": "2.5.5",
+      "pandas": "3.1.1",
+      "scikit-learn": "1.9.1",
+      "scipy": "1.18.1",
+      "threadpoolctl": "3.8.0"
+    },
+    "loometric": "0.1.0",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python": "3.13.14"
+  }
+}

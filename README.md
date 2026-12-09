@@ -66,8 +66,11 @@ abstains; candidate point estimates require review.
 For a production-build portfolio demo, use `npm run build` and `npm run preview`
 in `frontend/`, alongside the same local API. The [deployment guide](docs/deployment.md)
 includes an optional exact-origin HTTPS gateway template and operating limits.
-No public service was deployed. Frozen model receipts bind the validated Windows
-environment; an untested Linux container deployment is not claimed.
+The [Railway runbook](docs/railway-deployment.md) prepares a single Docker service
+with same-origin frontend/API access, rate-limited public synthetic demo access,
+server-only credentials and all five existing models on a pinned Linux runtime.
+Model files retain their original hashes; the build verifies Windows/Linux
+prediction parity and never trains at startup. No public service was deployed.
 
 ![Turkish five-model comparison with matched held-out metrics](docs/screenshots/final-predictions-desktop.png)
 
@@ -102,7 +105,8 @@ model artifacts are required. Detailed final verification results are in the
   or guaranteed output. Models remain experimental: **NO_ML_PROMOTION**.
 - RF Physics metrics come from previously inspected validation data. No independently
   calibrated prediction band is available. Predictions never set planning capacity or efficiency.
-- Sessions, drafts and jobs are memory-only. No database or cloud deployment is included.
+- Sessions, drafts and jobs are memory-only. Railway packaging is prepared; no database
+  or external deployment is provisioned. Public demo visitors share synthetic jobs/budgets.
 - Only the TR/EN language preference persists; resetting it restores Turkish.
 
 One fixed **History Boost** candidate was trained on 5,700 separate development

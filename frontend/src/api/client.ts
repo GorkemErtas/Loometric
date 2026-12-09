@@ -128,6 +128,12 @@ export interface ApiResult<T> {
   retryAfterMs: number | null;
 }
 
+export function isPortfolioDemo(): boolean {
+  return (
+    document.querySelector('meta[name="loometric-demo"]')?.getAttribute("content") === "public"
+  );
+}
+
 export function retryAfter(value: string | null): number | null {
   if (value === null) return null;
   if (/^\d{1,6}$/.test(value)) return Number(value) * 1000;
@@ -169,7 +175,8 @@ export class ApiClient {
     private readonly transport: typeof fetch = (...args) => globalThis.fetch(...args),
   ) {
     this.origin = localOrigin(origin);
-    if (!/^[A-Za-z0-9_-]{32,128}$/.test(token)) throw new ApiError("authentication");
+    const publicDemo = token === "" && isPortfolioDemo() && this.origin === window.location.origin;
+    if (!publicDemo && !/^[A-Za-z0-9_-]{32,128}$/.test(token)) throw new ApiError("authentication");
     this.#token = token;
   }
   disconnect(): void {
@@ -199,7 +206,7 @@ export class ApiClient {
       if (encoded && new TextEncoder().encode(encoded).length > 262144)
         throw new ApiError("validation", 413);
       const headers = {
-        Authorization: `Bearer ${this.#token}`,
+        ...(this.#token ? { Authorization: `Bearer ${this.#token}` } : {}),
         ...(encoded ? { "Content-Type": "application/json" } : {}),
       };
       const response = await this.transport(`${this.origin}/api/v1${path}`, {
@@ -217,7 +224,8 @@ export class ApiClient {
       if (!response.ok) {
         const envelope = object(raw);
         const id = typeof envelope.request_id === "string" ? envelope.request_id : "";
-        const safeId = /^[0-9a-f-]{36}$/.test(id) && !id.includes(this.#token) ? id : null;
+        const safeId =
+          /^[0-9a-f-]{36}$/.test(id) && !(this.#token && id.includes(this.#token)) ? id : null;
         const kind =
           response.status === 401 || response.status === 403
             ? "authentication"

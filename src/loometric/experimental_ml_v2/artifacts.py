@@ -67,6 +67,7 @@ def verified_bundle() -> tuple[dict, bytes]:
         metadata = json.loads(metadata_bytes)
 
         from loometric.ml_research.artifacts import code_identity
+        from loometric.runtime.compatibility import compatible_environment
         from loometric.synthetic_ml.features import FEATURE_COLUMNS
         from loometric.synthetic_training.artifacts import environment
 
@@ -79,7 +80,9 @@ def verified_bundle() -> tuple[dict, bytes]:
             or metadata["source_manifest_sha256"] != SOURCE_MANIFEST_SHA256
             or metadata["source_model_sha256"] != SOURCE_MODEL_SHA256
             or metadata["feature_order"] != list(FEATURE_COLUMNS)
-            or metadata["environment"] != environment()
+            or not compatible_environment(
+                metadata["environment"], environment(), TRUSTED_MANIFEST_SHA256
+            )
             or metadata["research_code"] != code_identity()
             or metadata["training_partition"] != "train"
             or metadata["dataset_version"] != "synthetic-ml-v1"

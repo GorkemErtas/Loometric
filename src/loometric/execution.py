@@ -8,6 +8,7 @@ import uuid
 from collections.abc import Callable
 from ctypes import wintypes
 from dataclasses import dataclass
+from pathlib import Path
 from threading import Event
 from typing import Any
 
@@ -242,6 +243,46 @@ def peak_working_set_bytes() -> int | None:
     return None
 
 
+def _wait_linux_group_exit(group: int) -> None:
+    """SIGKILL delivery is asynchronous: do not release a slot with live descendants.
+
+    The outer worker owns a fresh session/process group. Waiting for Popen alone
+    waits only for that leader. Inspect the group's remaining /proc states before
+    returning, and reap its adopted descendants when this server is container PID 1.
+    Never waitpid another managed Popen's child or consume the leader's exit code.
+    """
+    from time import sleep
+
+    descendants = set()
+    while True:
+        running = False
+        for entry in Path("/proc").iterdir():
+            if not entry.name.isdecimal():
+                continue
+            try:
+                # comm can contain spaces and parentheses; fields begin after its last ')'.
+                fields = (entry / "stat").read_bytes().rsplit(b")", 1)[1].split()
+            except ProcessLookupError:
+                continue
+            except FileNotFoundError:
+                continue
+            if int(fields[2]) != group:
+                continue
+            pid = int(entry.name)
+            if pid != group:
+                descendants.add(pid)
+            if fields[0] not in {b"Z", b"X"}:
+                running = True
+        if not running:
+            break
+        sleep(0.001)
+    for pid in descendants:
+        try:
+            os.waitpid(pid, os.WNOHANG)
+        except ChildProcessError:
+            pass  # Outside container PID 1, the system init owns orphaned grandchildren.
+
+
 def guarded_child(
     request: str,
     memory_mib: int,
@@ -304,6 +345,7 @@ def guarded_child(
                 os.killpg(process.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
+            _wait_linux_group_exit(process.pid)
         if process.poll() is None:
             process.kill()
         process.communicate()

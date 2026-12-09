@@ -70,11 +70,12 @@ def verified_bundle(directory: Path, receipt: str) -> tuple[dict, dict, dict[str
         if any(sha256(value) != manifest["files"][name] for name, value in buffers.items()):
             raise ArtifactError()
         metadata = json.loads(buffers["metadata.json"])
+        from loometric.runtime.compatibility import compatible_environment
         from loometric.synthetic_ml.features import FEATURE_COLUMNS
         from loometric.synthetic_training.artifacts import environment
 
         if (
-            metadata["environment"] != environment()
+            not compatible_environment(metadata["environment"], environment(), receipt)
             or metadata["feature_order"] != list(FEATURE_COLUMNS)
             or set(metadata["models"]) != set(MODELS)
             or metadata["training"]["partition"] != "train"

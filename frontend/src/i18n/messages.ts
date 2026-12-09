@@ -317,6 +317,11 @@ export const messages = {
   "Toggle navigation": "Gezinme menüsünü aç/kapat",
   Workspace: "Çalışma alanı",
   "Configure API": "API ayarları",
+  "Connect to portfolio demo": "Portföy demosuna bağlan",
+  "Connect to the portfolio demo to run actual models. Example inputs below are editable; no prediction is generated in preview mode.":
+    "Gerçek modelleri çalıştırmak için portföy demosuna bağlanın. Aşağıdaki örnek girdiler düzenlenebilir; önizleme modunda tahmin üretilmez.",
+  "Use the portfolio demo button to connect or replace the session.":
+    "Bağlanmak veya oturumu yenilemek için portföy demosu düğmesini kullanın.",
   "PRODUCTION WORKSPACE": "ÜRETİM ÇALIŞMA ALANI",
   "Planning dataset": "Planlama veri kümesi",
   "No datasets available": "Kullanılabilir veri kümesi yok",

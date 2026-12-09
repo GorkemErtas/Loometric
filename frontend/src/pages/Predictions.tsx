@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { ApiError } from "../api/client";
+import { ApiError, isPortfolioDemo } from "../api/client";
 import { PredictionResults, ScenarioResults } from "../components/PredictionResults";
 import { Badge, Empty, ErrorNotice, Panel } from "../components/ui";
 import {
@@ -137,9 +137,13 @@ export function Predictions() {
       {!api && (
         <div className="notice" role="status">
           <p>
-            {t(
-              "Connect with Configure API to run actual models. Example inputs below are editable; no prediction is generated in preview mode.",
-            )}
+            {isPortfolioDemo()
+              ? t(
+                  "Connect to the portfolio demo to run actual models. Example inputs below are editable; no prediction is generated in preview mode.",
+                )
+              : t(
+                  "Connect with Configure API to run actual models. Example inputs below are editable; no prediction is generated in preview mode.",
+                )}
           </p>
         </div>
       )}

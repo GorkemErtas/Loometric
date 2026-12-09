@@ -5,6 +5,11 @@ published. Keep one API worker: scenarios/jobs/sessions are memory-only, so a
 restart clears them and multiple workers would not share their registries.
 Models remain experimental, synthetic and NO_ML_PROMOTION.
 
+For the final single-service Linux container, use the
+[Railway deployment runbook](railway-deployment.md). It supersedes this guide's
+historical Windows-only portability limitation for the specifically verified
+Linux runtime. The local API and optional Caddy setup below remain supported.
+
 ## Local production-build demo
 
 Use the locked Python environment and artifact instructions in README. Never
@@ -97,12 +102,12 @@ local journals or model binaries as static files.
 
 ## Runtime and operating limits
 
-Existing frozen artifacts bind their exact Python/library/platform environment.
-The complete five-model demo targets the validated Windows environment; Linux
-container portability of those Windows receipts has not been established. A
-different environment fails closed rather than silently refitting or accepting
-incompatible executable artifacts. There is no claim that an untested container
-can load the existing bundles.
+Existing frozen artifacts retain their exact Windows source environment. The
+Railway container adds a reviewed Linux x86-64/Debian 12/glibc 2.36 compatibility
+envelope with the same Python/library versions and original pinned model bytes.
+The build verifies all five models and Windows/Linux response parity. Other
+environments still fail closed; no refitting or rewritten metadata is used.
+See [ADR 0030](decisions/0030-single-service-railway-demo.md) for the trust boundary.
 
 Prediction requests retain the existing 768 MiB / 10 second isolated worker,
 single numeric thread, one inference slot, 8 KiB input and 128 KiB output limits.

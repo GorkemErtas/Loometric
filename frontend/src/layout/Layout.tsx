@@ -1,4 +1,5 @@
 import { type FormEvent, useEffect, useState } from "react";
+import { isPortfolioDemo } from "../api/client";
 import { Badge, Icon, Modal } from "../components/ui";
 import { useI18n } from "../i18n/I18n";
 import { usePlanning } from "../state/PlanningWorkspace";
@@ -140,7 +141,8 @@ function ConnectionDialog({ onClose }: { onClose: () => void }) {
 export function Layout({ route, children }: { route: Route; children: React.ReactNode }) {
   const { t, locale, setLocale, label: textLabel } = useI18n();
 
-  const { catalog, dataset, mode, status, selectDataset } = useWorkspace();
+  const { catalog, dataset, mode, status, selectDataset, connect } = useWorkspace();
+  const portfolio = isPortfolioDemo();
   const { jobs } = usePlanning();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [connectionOpen, setConnectionOpen] = useState(false);
@@ -264,10 +266,12 @@ export function Layout({ route, children }: { route: Route; children: React.Reac
             <button
               className="button button-small"
               type="button"
-              onClick={() => setConnectionOpen(true)}
+              onClick={() =>
+                portfolio ? void connect(window.location.origin, "") : setConnectionOpen(true)
+              }
             >
               <Icon name="link" size={15} />
-              {t("Configure API")}
+              {portfolio ? t("Connect to portfolio demo") : t("Configure API")}
             </button>
           </div>
         </header>

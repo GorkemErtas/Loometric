@@ -1,4 +1,5 @@
 import json
+import os
 import time
 from dataclasses import asdict, replace
 
@@ -48,7 +49,12 @@ def test_real_nested_scheduling_job_preserves_verification_and_objectives(fixtur
         )
         assert evaluation["optimizer"]["full_lexicographic_optimal"]
         assert report["execution"]["whole_child_wall_seconds"] > 0
-        assert report["execution"]["peak_committed_bytes"] > 0
+        if os.name == "nt":
+            assert report["execution"]["peak_committed_bytes"] > 0
+        else:
+            # RLIMIT_AS enforces a virtual-address-space ceiling; it does not
+            # supply the Windows Job Object's aggregate committed-byte counter.
+            assert report["execution"]["peak_committed_bytes"] is None
     finally:
         registry.close()
 

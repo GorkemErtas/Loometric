@@ -1,0 +1,168 @@
+import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { createServer, request } from "node:http";
+import { resolve } from "node:path";
+import { chromium, expect } from "@playwright/test";
+
+// Local Docker only. This loopback proxy simulates Railway's TLS termination/Host
+// on an HTTP loopback browser origin; it is test infrastructure, never shipped.
+const name = `loometric-browser-${randomUUID().slice(0, 12)}`;
+function docker(...args) {
+  const result = spawnSync("docker", args, { encoding: "utf8", windowsHide: true });
+  if (result.status !== 0) throw new Error(result.stderr || "Local Docker command failed");
+  return result.stdout.trim();
+}
+let browser;
+let proxy;
+try {
+  docker(
+    "run",
+    "-d",
+    "--name",
+    name,
+    "--memory",
+    "3g",
+    "--cpus",
+    "1",
+    "--read-only",
+    "--tmpfs",
+    "/tmp:rw,noexec,nosuid,size=64m",
+    "--cap-drop",
+    "ALL",
+    "--security-opt",
+    "no-new-privileges",
+    "-p",
+    "127.0.0.1::8123",
+    "-e",
+    "PORT=8123",
+    "-e",
+    "LOOMETRIC_PUBLIC_ORIGIN=https://demo.example",
+    "loometric:railway",
+  );
+  let port;
+  for (let attempt = 0; ; attempt++) {
+    const binding = docker("port", name, "8123/tcp");
+    if (binding.includes(":")) {
+      port = Number(binding.split(":").at(-1));
+      break;
+    }
+    if (attempt > 100) throw new Error("Container port publication deadline exceeded");
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const status = await new Promise((done, reject) => {
+        const probe = request(
+          {
+            hostname: "127.0.0.1",
+            port,
+            path: "/healthz",
+            headers: { Host: "healthcheck.railway.app" },
+          },
+          (response) => {
+            response.resume();
+            done(response.statusCode);
+          },
+        );
+        probe.on("error", reject);
+        probe.end();
+      });
+      if (status === 200) break;
+    } catch {
+      /* Await this owned container. */
+    }
+    if (attempt > 100) throw new Error("Container startup deadline exceeded");
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  let origin = "";
+  proxy = createServer((incoming, outgoing) => {
+    const headers = { ...incoming.headers, host: "demo.example" };
+    if (headers.origin === origin) headers.origin = "https://demo.example";
+    const upstream = request(
+      { hostname: "127.0.0.1", port, path: incoming.url, method: incoming.method, headers },
+      (response) => {
+        outgoing.writeHead(response.statusCode ?? 502, response.headers);
+        response.pipe(outgoing);
+      },
+    );
+    upstream.on("error", () => outgoing.destroy());
+    incoming.pipe(upstream);
+  });
+  await new Promise((done) => proxy.listen(0, "127.0.0.1", done));
+  origin = `http://127.0.0.1:${proxy.address().port}`;
+  browser = await chromium.launch({
+    channel: process.platform === "win32" ? "msedge" : "chromium",
+  });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1050 } });
+  const errors = [];
+  const requests = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("request", (req) => {
+    if (req.url().includes("/api/")) {
+      requests.push(req.url());
+      expect(req.headers().authorization).toBeUndefined();
+      expect(req.headers().cookie).toBeUndefined();
+      expect(new URL(req.url()).origin).toBe(origin);
+    }
+  });
+  await page.goto(`${origin}/#/predictions`);
+  await expect(page.locator("html")).toHaveAttribute("lang", "tr-TR");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Yapay zekâ tahminleri");
+  const capacity = page.waitForResponse((r) => r.url().endsWith("/api/v1/planning/capacity"));
+  await page.getByRole("button", { name: "Portföy demosuna bağlan" }).click();
+  expect((await capacity).status()).toBe(200);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "English" }).click();
+  await expect(page.getByText("Local API response loaded", { exact: true })).toBeVisible();
+  await page.getByLabel("Model", { exact: true }).selectOption("all");
+  for (const [label, value] of [
+    ["Mature history count", "7"],
+    ["Uncensored history count", "4"],
+    ["Recent uncensored attainment mean", "0.85"],
+    ["Recent uncensored attainment standard deviation", "0.1"],
+    ["Latest mature report age (hours)", "16"],
+  ])
+    await page.getByLabel(label, { exact: true }).fill(value);
+  await page.getByLabel("I am testing hypothetical synthetic pre-shift conditions.").check();
+  const prediction = page.waitForResponse((r) =>
+    r.url().endsWith("/api/v1/predictions/synthetic/v3"),
+  );
+  await page.getByRole("button", { name: "Predict", exact: true }).click();
+  const response = await prediction;
+  expect(response.status()).toBe(200);
+  const result = (await response.json()).data;
+  expect(result.results.map((r) => r.prediction)).toEqual([
+    0.9036296370677777, 0.8945601867754494, 0.7628348220475517, 0.8919168184750277,
+    0.834534223925279,
+  ]);
+  expect(result.differences).toHaveLength(10);
+  expect(result.promotion_decision).toBe("NO_ML_PROMOTION");
+  await expect(page.getByRole("article", { name: "History Boost result" })).toContainText(
+    "0.83453",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Türkçe" }).click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "tr-TR");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(page.getByRole("button", { name: "Portföy demosuna bağlan" })).toBeVisible();
+  await page.screenshot({ path: resolve("..", ".tmp", "railway-mobile.png"), fullPage: true });
+  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual(["loometric.language"]);
+  expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+  expect(errors).toEqual([]);
+  console.log(
+    JSON.stringify({
+      browser: "passed",
+      models: 5,
+      differences: 10,
+      turkishDefault: true,
+      localeSwitch: true,
+      mobile: true,
+      sameOriginRequests: requests.length,
+      frontendSecrets: false,
+    }),
+  );
+} finally {
+  await browser?.close();
+  await new Promise((done) => (proxy ? proxy.close(done) : done()));
+  docker("rm", "-f", name);
+}

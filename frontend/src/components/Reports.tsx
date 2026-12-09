@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { isPortfolioDemo } from "../api/client";
 import { visualPercent } from "../domain/exact";
 import type { CapacityReport } from "../domain/models";
 import { useI18n } from "../i18n/I18n";
@@ -26,7 +27,11 @@ export function CapacityContent({ children }: { children: (report: CapacityRepor
               {t("Retry capacity request")}
             </button>
           )}
-          <span>{t("Use Configure API to connect or replace the session.")}</span>
+          <span>
+            {isPortfolioDemo()
+              ? t("Use the portfolio demo button to connect or replace the session.")
+              : t("Use Configure API to connect or replace the session.")}
+          </span>
         </div>
       </>
     );

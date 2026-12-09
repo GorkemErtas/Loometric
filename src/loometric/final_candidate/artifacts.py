@@ -60,6 +60,7 @@ def verified_bundle(
         metadata = read_json(metadata_raw.decode())
         from loometric.final_candidate.data import config, core_identity
         from loometric.final_candidate.model import MODEL_COLUMNS
+        from loometric.runtime.compatibility import compatible_environment
         from loometric.synthetic_training.artifacts import environment
 
         if (
@@ -71,7 +72,9 @@ def verified_bundle(
             or metadata["model_sha256"] != sha256(model_raw)
             or metadata["code"] != core_identity()
             or metadata["configuration_sha256"] != sha256(encode(config()))
-            or metadata["environment"] != environment()
+            or not compatible_environment(
+                metadata["environment"], environment(), policy["manifest_sha256"]
+            )
             or metadata["feature_columns"] != list(MODEL_COLUMNS)
             or metadata["target"] != "standard_capacity_attainment"
             or metadata["units"] != config()["units"]
