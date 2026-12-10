@@ -87,3 +87,20 @@ per-child limit as the whole service budget.
 
 See [exact deployment steps](../railway-deployment.md) and the linked verification
 record for executed checks, measurements, failures and platform limitations.
+
+## Correction 2026-12-10: public document navigation
+
+The original fetch-site guard also rejected a normal link from the portfolio to
+the demo. A browser sends `Sec-Fetch-Site: same-site` for the sibling subdomain,
+`Sec-Fetch-Mode: navigate` and `Sec-Fetch-Dest: document`, with no Origin header.
+Direct address-bar navigation worked because its fetch-site value was `none`.
+
+Allow that public HTML entry point only for GET/HEAD `/` requests with a single
+`navigate` mode and `document` destination. Both same-site and cross-site links
+may open it. Exact Host and any supplied Origin still must match. The exception
+requires single-valued fetch metadata; duplicates cannot opt a request into it.
+This exception cannot authorize API paths,
+subresources, iframe navigation, POST or DELETE. API fetch-site/Origin checks,
+server-owned credentials, no CORS allowance, CSP, rate budgets and model trust
+remain unchanged. Gateway regression tests and real-browser link navigation from
+separate local origins cover document success alongside API rejection.

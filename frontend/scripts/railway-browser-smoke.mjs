@@ -15,6 +15,7 @@ function docker(...args) {
 }
 let browser;
 let proxy;
+let navigationSource;
 try {
   docker(
     "run",
@@ -91,6 +92,14 @@ try {
   });
   await new Promise((done) => proxy.listen(0, "127.0.0.1", done));
   origin = `http://127.0.0.1:${proxy.address().port}`;
+  navigationSource = createServer((_incoming, outgoing) => {
+    outgoing.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    outgoing.end(
+      `<a href="${origin}/#/predictions">Open demo</a>` +
+        `<a href="${origin}/api/v1/capabilities">Open API</a>`,
+    );
+  });
+  await new Promise((done) => navigationSource.listen(0, "127.0.0.1", done));
   browser = await chromium.launch({
     channel: process.platform === "win32" ? "msedge" : "chromium",
   });
@@ -106,9 +115,39 @@ try {
       expect(new URL(req.url()).origin).toBe(origin);
     }
   });
-  await page.goto(`${origin}/#/predictions`);
+  expect((await page.goto(`${origin}/#/predictions`)).status()).toBe(200);
   await expect(page.locator("html")).toHaveAttribute("lang", "tr-TR");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Yapay zekâ tahminleri");
+  const navigation = [];
+  for (const [hostname, site] of [
+    ["127.0.0.1", "same-site"],
+    ["localhost", "cross-site"],
+  ]) {
+    const source = `http://${hostname}:${navigationSource.address().port}`;
+    await page.goto(source);
+    const denied = page.waitForResponse((response) =>
+      response.url().endsWith("/api/v1/capabilities"),
+    );
+    await page.getByRole("link", { name: "Open API", exact: true }).click();
+    const deniedResponse = await denied;
+    expect(deniedResponse.status()).toBe(403);
+    expect((await deniedResponse.json()).error.code).toBe("ORIGIN_REJECTED");
+    await page.goto(source);
+    const opened = page.waitForResponse(
+      (response) =>
+        response.request().isNavigationRequest() && new URL(response.url()).origin === origin,
+    );
+    await page.getByRole("link", { name: "Open demo", exact: true }).click();
+    const openedResponse = await opened;
+    expect(openedResponse.status()).toBe(200);
+    const navigationHeaders = await openedResponse.request().allHeaders();
+    expect(navigationHeaders["sec-fetch-site"]).toBe(site);
+    expect(navigationHeaders["sec-fetch-mode"]).toBe("navigate");
+    expect(navigationHeaders["sec-fetch-dest"]).toBe("document");
+    expect(navigationHeaders.origin).toBeUndefined();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Yapay zekâ tahminleri");
+    navigation.push({ site, document: 200, api: 403 });
+  }
   const capacity = page.waitForResponse((r) => r.url().endsWith("/api/v1/planning/capacity"));
   await page.getByRole("button", { name: "Portföy demosuna bağlan" }).click();
   expect((await capacity).status()).toBe(200);
@@ -163,6 +202,7 @@ try {
   console.log(
     JSON.stringify({
       browser: "passed",
+      navigation,
       executedModels: 1,
       historicalModels: 5,
       differences: 0,
@@ -175,6 +215,7 @@ try {
   );
 } finally {
   await browser?.close();
+  await new Promise((done) => (navigationSource ? navigationSource.close(done) : done()));
   await new Promise((done) => (proxy ? proxy.close(done) : done()));
   docker("rm", "-f", name);
 }

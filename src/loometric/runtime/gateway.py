@@ -87,7 +87,17 @@ class PortfolioGateway:
         origins = headers.getlist("origin")
         if origins and origins != [self.settings.public_origin]:
             raise ApiError(403, "ORIGIN_REJECTED", "Same-origin portfolio access is required.")
-        if headers.get("sec-fetch-site") not in (None, "same-origin", "none"):
+        fetch_sites = headers.getlist("sec-fetch-site")
+        # A link may open the public HTML document from another site. This exception
+        # cannot authorize API calls, subresources, frames or state-changing methods.
+        public_navigation = (
+            scope["path"] == "/"
+            and scope["method"] in ("GET", "HEAD")
+            and headers.getlist("sec-fetch-mode") == ["navigate"]
+            and headers.getlist("sec-fetch-dest") == ["document"]
+            and fetch_sites in (["same-site"], ["cross-site"])
+        )
+        if fetch_sites not in ([], ["same-origin"], ["none"]) and not public_navigation:
             raise ApiError(403, "ORIGIN_REJECTED", "Same-origin portfolio access is required.")
         if scope["method"] not in ("GET", "HEAD", "POST", "DELETE"):
             raise ApiError(405, "HTTP_ERROR", "Unsupported portfolio method.")

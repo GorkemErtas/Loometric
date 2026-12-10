@@ -77,12 +77,102 @@ async def test_no_browser_secret_and_healthcheck_host_is_path_scoped(gateway):
         {"Sec-Fetch-Site": "cross-site"},
         [("Origin", "https://demo.example"), ("Origin", "https://demo.example")],
         [("Host", "demo.example"), ("Host", "demo.example")],
+        [("Sec-Fetch-Site", "same-origin"), ("Sec-Fetch-Site", "cross-site")],
     ],
 )
 @pytest.mark.anyio
 async def test_cross_origin_and_spoofed_headers_cannot_reach_api(gateway, headers):
     async with client_for(gateway) as client:
         assert (await client.get("/api/v1/capabilities", headers=headers)).status_code == 403
+
+
+@pytest.mark.parametrize("site", ["same-site", "cross-site"])
+@pytest.mark.parametrize("method", ["GET", "HEAD"])
+@pytest.mark.anyio
+async def test_top_level_navigation_can_open_the_public_document(gateway, site, method):
+    async with client_for(gateway) as client:
+        response = await client.request(
+            method,
+            "/",
+            headers={
+                "Sec-Fetch-Site": site,
+                "Sec-Fetch-Mode": "navigate",
+                "Sec-Fetch-Dest": "document",
+                "Referer": "https://gorkemertas.com/",
+            },
+        )
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-store"
+        assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
+        assert "access-control-allow-origin" not in response.headers
+        assert gateway.settings.token.get_secret_value() not in response.text
+        if method == "GET":
+            assert 'name="loometric-demo" content="public"' in response.text
+
+
+@pytest.mark.parametrize("site", ["same-site", "cross-site"])
+@pytest.mark.parametrize("method", ["GET", "HEAD", "POST", "DELETE"])
+@pytest.mark.parametrize("path", ["/api", "/api/v1/capabilities", "/api/v1/predictions/automatic"])
+@pytest.mark.anyio
+async def test_document_navigation_metadata_never_authorizes_api(gateway, site, method, path):
+    async with client_for(gateway) as client:
+        response = await client.request(
+            method,
+            path,
+            headers={
+                "Sec-Fetch-Site": site,
+                "Sec-Fetch-Mode": "navigate",
+                "Sec-Fetch-Dest": "document",
+            },
+        )
+        assert response.status_code == 403
+        if method == "HEAD":
+            assert not response.content
+        else:
+            assert response.json()["error"]["code"] == "ORIGIN_REJECTED"
+        assert "access-control-allow-origin" not in response.headers
+
+
+@pytest.mark.parametrize(
+    "method,path,extra_headers",
+    [
+        ("GET", "/", {"Sec-Fetch-Mode": "cors"}),
+        ("GET", "/", {"Sec-Fetch-Mode": "no-cors"}),
+        ("GET", "/", {"Sec-Fetch-Dest": "iframe"}),
+        ("GET", "/", {"Sec-Fetch-Dest": "image"}),
+        ("GET", "/assets/app.js", {}),
+        ("POST", "/", {}),
+        ("DELETE", "/", {}),
+        ("GET", "/", {"Origin": "https://gorkemertas.com"}),
+        ("GET", "/", {"Origin": "null"}),
+        ("GET", "/", {"Host": "evil.example"}),
+    ],
+)
+@pytest.mark.anyio
+async def test_public_navigation_exception_is_narrow(gateway, method, path, extra_headers):
+    headers = {
+        "Sec-Fetch-Site": "cross-site",
+        "Sec-Fetch-Mode": "navigate",
+        "Sec-Fetch-Dest": "document",
+        **extra_headers,
+    }
+    async with client_for(gateway) as client:
+        assert (await client.request(method, path, headers=headers)).status_code == 403
+
+
+@pytest.mark.parametrize("header", ["Origin", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest"])
+@pytest.mark.anyio
+async def test_duplicate_navigation_headers_fail_closed(gateway, header):
+    headers = [
+        ("Sec-Fetch-Site", "cross-site"),
+        ("Sec-Fetch-Mode", "navigate"),
+        ("Sec-Fetch-Dest", "document"),
+        ("Origin", "https://demo.example"),
+    ]
+    value = next(value for key, value in headers if key == header)
+    headers.append((header, value))
+    async with client_for(gateway) as client:
+        assert (await client.get("/", headers=headers)).status_code == 403
 
 
 @pytest.mark.anyio
