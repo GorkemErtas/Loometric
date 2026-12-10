@@ -1,9 +1,16 @@
 # Loometric
 
-A local garment production planning and analytics project. Build synthetic production
+A garment production planning and analytics project. Build synthetic production
 scenarios, compare schedules and explore experimental pre-shift forecasts.
 
 **Stack:** Python, FastAPI, pandas, scikit-learn, OR-Tools, React and TypeScript.
+
+**Live demo:** [Open Loometric](https://loometric.gorkemertas.com).
+Select **Portföy demosuna bağlan** to use the same-origin API. Turkish is the
+default; **EN** switches to English. The public demo uses synthetic scenarios and
+experimental predictions with **NO_ML_PROMOTION**. Sleeping adds startup delay;
+the first inference can reach its time limit. Jobs and server state are volatile,
+so export scenarios before sleep or restart. Do not enter private factory data.
 
 ## Features
 
@@ -71,11 +78,12 @@ target restores all five executable artifacts for local research workflows.
 For a production-build portfolio demo, use `npm run build` and `npm run preview`
 in `frontend/`, alongside the same local API. The [deployment guide](docs/deployment.md)
 includes an optional exact-origin HTTPS gateway template and operating limits.
-The [Railway runbook](docs/railway-deployment.md) prepares a single Docker service
+The [Railway runbook](docs/railway-deployment.md) documents the single Docker service
 with same-origin frontend/API access, rate-limited public synthetic demo access,
 server-only credentials and the two live serving models on a pinned Linux runtime.
 Model files retain their original hashes; the build verifies Windows/Linux
-prediction parity and never trains at startup. No public service was deployed.
+prediction parity and never trains at startup. The live demo runs in Amsterdam with
+one replica, 1 vCPU / 1 GiB and serverless sleeping.
 See the [measured serving comparison](docs/railway-serving-simplification.md) for
 before/after latency, peak memory, image size, and the 1 vCPU/1 GiB recommendation.
 
